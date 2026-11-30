@@ -196,7 +196,7 @@ class TdLibGateway(
     private fun publishMessages() = onMessages(messages.toList())
 
     fun sendPhone(phone: String) = send(JSONObject().put("@type", "setAuthenticationPhoneNumber")
-        .put("phone_number", phone.trim()).put("settings", JSONObject().put("@type", "phoneNumberAuthenticationSettings")))
+        .put("phone_number", phone.trim()).put("settings", JSONObject.NULL))
     fun sendCode(code: String) = send(JSONObject().put("@type", "checkAuthenticationCode").put("code", code.trim()))
     fun sendPassword(password: String) = send(JSONObject().put("@type", "checkAuthenticationPassword").put("password", password))
 
