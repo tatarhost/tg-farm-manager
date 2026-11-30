@@ -39,7 +39,7 @@ jobs:
           dockerfile = Path("tdlib-src/example/android/Dockerfile")
           source = dockerfile.read_text()
           anchor = 'RUN cd td && git checkout "$COMMIT_HASH"'
-          patch = anchor + "\\nRUN sed -i 's@^ABIS=.*@ABIS=arm64-v8a@' /home/td/example/android/build-tdlib.sh"
+          patch = anchor + "\nRUN sed -i 's@^ABIS=.*@ABIS=arm64-v8a@' /home/td/example/android/build-tdlib.sh"
           if anchor not in source:
               raise SystemExit("Pinned TDLib Dockerfile layout changed; refusing an unverified patch")
           dockerfile.write_text(source.replace(anchor, patch, 1))
