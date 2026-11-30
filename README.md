@@ -15,7 +15,7 @@ Android-клиент-компаньон для локальной организ
 
 ## Сборка
 
-Откройте GitHub → Actions → Android APK → Run workflow. После успешной сборки скачайте артефакт tg-farm-manager-debug-apk.
+GitHub Actions автоматически собирает debug APK при push в main. Ручной запуск доступен в Actions → Android APK → Run workflow. Артефакт называется tg-farm-manager-debug-apk и хранится 14 дней после успешной сборки.
 
 Локально при установленном JDK 17, Android SDK 35 и Gradle 8.9 выполните: gradle assembleDebug.
 
