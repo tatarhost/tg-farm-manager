@@ -34,7 +34,16 @@ jobs:
       - name: Build official TDLib JSON/JNI for Android
         run: |
           set -euo pipefail
-          sed -i 's/ABIS=${7:-"arm64-v8a armeabi-v7a x86_64 x86"}/ABIS=${7:-"arm64-v8a"}/' tdlib-src/example/android/build-tdlib.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          dockerfile = Path("tdlib-src/example/android/Dockerfile")
+          source = dockerfile.read_text()
+          anchor = 'RUN cd td && git checkout "$COMMIT_HASH"'
+          patch = anchor + '\\nRUN sed -i \'s/ABIS=${7:-"arm64-v8a armeabi-v7a x86_64 x86"}/ABIS=${7:-"arm64-v8a"} /\' /home/td/example/android/build-tdlib.sh'
+          if anchor not in source:
+              raise SystemExit("Pinned TDLib Dockerfile layout changed; refusing an unverified patch")
+          dockerfile.write_text(source.replace(anchor, patch, 1))
+          PY
           docker buildx build \
             --platform linux/amd64 \
             --build-arg COMMIT_HASH=b29c8c09a51ca05c7e74b075be5a275c597a0e32 \
