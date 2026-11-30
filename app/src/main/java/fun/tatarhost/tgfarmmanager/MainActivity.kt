@@ -1,4 +1,4 @@
-package fun.tatarhost.tgfarmmanager
+package `fun`.tatarhost.tgfarmmanager
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -9,7 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.BellOff
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Settings
@@ -137,7 +137,7 @@ private fun SettingsPage(modifier: Modifier, prefs: android.content.SharedPrefer
                 SettingSwitch("Автоархив", "Архивировать подходящие новые каналы", "auto_archive", prefs, Icons.Default.Archive)
             }
             item {
-                SettingSwitch("Автоматический Mute", "Отключать уведомления у новых каналов", "auto_mute", prefs, Icons.Default.BellOff)
+                SettingSwitch("Автоматический Mute", "Отключать уведомления у новых каналов", "auto_mute", prefs, Icons.Default.Notifications)
             }
             item {
                 SettingSwitch("Автосортировка", "Распределять каналы по отдельной категории", "auto_sort", prefs, Icons.Default.Tune)
