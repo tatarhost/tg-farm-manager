@@ -3,182 +3,372 @@ package `fun`.tatarhost.tgfarmmanager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 
-private val Ink = Color(0xFF080808)
-private val Panel = Color(0xFF151515)
-private val Muted = Color(0xFF929292)
-private val Paper = Color(0xFFF4F4F0)
+private val Blue = Color(0xFF315F9B)
+private val Ink = Color(0xFF18212B)
+private val Muted = Color(0xFF697586)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val prefs = getSharedPreferences("farm_settings", MODE_PRIVATE)
         setContent {
-            var page by remember { mutableStateOf(0) }
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = Paper,
-                    onPrimary = Ink,
-                    background = Ink,
-                    surface = Panel,
-                    onSurface = Paper,
-                    secondary = Muted
+            val dark = androidx.compose.foundation.isSystemInDarkTheme()
+            val scheme = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                if (dark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)
+            } else if (dark) darkColorScheme(primary = Color(0xFFADC7FF))
+            else lightColorScheme(primary = Blue, secondary = Color(0xFF526783))
+            MaterialTheme(colorScheme = scheme) {
+                FarmApp(this)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FarmApp(activity: MainActivity) {
+    val context = LocalContext.current
+    var authState by remember { mutableStateOf("notStarted") }
+    var chats by remember { mutableStateOf(emptyList<TgChat>()) }
+    var messages by remember { mutableStateOf(emptyList<TgMessage>()) }
+    var error by remember { mutableStateOf("") }
+    var page by remember { mutableIntStateOf(0) }
+    var selectedChat by remember { mutableStateOf<TgChat?>(null) }
+
+    val gateway = remember {
+        TdLibGateway(
+            context = activity,
+            onAuthorization = { value -> activity.runOnUiThread { authState = value } },
+            onChats = { value -> activity.runOnUiThread { chats = value } },
+            onMessages = { value -> activity.runOnUiThread { messages = value } },
+            onError = { value -> activity.runOnUiThread { error = value } }
+        )
+    }
+    DisposableEffect(Unit) { onDispose { gateway.close() } }
+
+    if (authState != "authorizationStateReady") {
+        AuthScreen(
+            authState = authState,
+            error = error,
+            onConnect = { id, hash, key ->
+                error = ""
+                gateway.connect(id, hash, key)
+            },
+            onPhone = { gateway.sendPhone(it); error = "" },
+            onCode = { gateway.sendCode(it); error = "" },
+            onPassword = { gateway.sendPassword(it); error = "" }
+        )
+    } else if (selectedChat != null) {
+        ConversationScreen(
+            chat = selectedChat!!,
+            messages = messages,
+            onBack = { selectedChat = null },
+            onSend = { gateway.sendText(selectedChat!!.id, it) }
+        )
+    } else {
+        Scaffold(
+            bottomBar = {
+                NavigationBar {
+                    NavigationBarItem(selected = page == 0, onClick = { page = 0 },
+                        icon = { Icon(Icons.Default.Chat, null) }, label = { Text("Обзор") })
+                    NavigationBarItem(selected = page == 1, onClick = { page = 1 },
+                        icon = { Icon(Icons.Default.Archive, null) }, label = { Text("Чаты") })
+                    NavigationBarItem(selected = page == 2, onClick = { page = 2 },
+                        icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Правила") })
+                }
+            }
+        ) { padding ->
+            when (page) {
+                0 -> OverviewScreen(Modifier.padding(padding), chats.size, onOpenChats = { page = 1 })
+                1 -> ChatsScreen(
+                    Modifier.padding(padding), chats,
+                    onOpen = { chat -> selectedChat = chat; gateway.openChat(chat.id) },
+                    onArchive = { gateway.archiveChat(it) },
+                    onMute = { gateway.muteChat(it, true) },
+                    onImportant = { id, important -> setImportant(context, id, important) },
+                    onSearchBot = { gateway.searchAndOpen(it) }
                 )
-            ) {
-                Scaffold(
-                    containerColor = Ink,
-                    bottomBar = {
-                        NavigationBar(containerColor = Panel, contentColor = Paper) {
-                            NavigationBarItem(selected = page == 0, onClick = { page = 0 },
-                                icon = { Icon(Icons.Default.Chat, null) }, label = { Text("Обзор") })
-                            NavigationBarItem(selected = page == 1, onClick = { page = 1 },
-                                icon = { Icon(Icons.Default.Archive, null) }, label = { Text("Каналы") })
-                            NavigationBarItem(selected = page == 2, onClick = { page = 2 },
-                                icon = { Icon(Icons.Default.History, null) }, label = { Text("История") })
-                            NavigationBarItem(selected = page == 3, onClick = { page = 3 },
-                                icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Настройки") })
-                        }
-                    }
-                ) { padding ->
-                    when (page) {
-                        0 -> Overview(Modifier.padding(padding), onSettings = { page = 3 })
-                        1 -> PlaceholderPage(Modifier.padding(padding), "Каналы", "После подключения Telegram здесь появятся новые каналы и правила их обработки.")
-                        2 -> PlaceholderPage(Modifier.padding(padding), "История", "Здесь будет журнал обнаруженных подписок и выполненных действий.")
-                        else -> SettingsPage(Modifier.padding(padding), prefs)
-                    }
-                }
+                else -> RulesScreen(Modifier.padding(padding), context.getSharedPreferences("farm_settings", MODE_PRIVATE))
             }
         }
     }
 }
 
 @Composable
-private fun Overview(modifier: Modifier = Modifier, onSettings: () -> Unit) {
-    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Text("TG / FARM MANAGER", style = MaterialTheme.typography.labelMedium, color = Muted)
-                Text("Панель", style = MaterialTheme.typography.headlineLarge, color = Paper)
-            }
-            IconButton(onClick = onSettings) { Icon(Icons.Default.Tune, "Настройки", tint = Paper) }
-        }
-        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("TELEGRAM", color = Muted, style = MaterialTheme.typography.labelMedium)
-                Text("Нет подключения", color = Paper, style = MaterialTheme.typography.titleLarge)
-                Text("TDLib ещё не подключена. Пока это начальная версия интерфейса — авторизация и управление реальными чатами появятся после интеграции библиотеки.", color = Muted, style = MaterialTheme.typography.bodyMedium)
-                OutlinedButton(onClick = onSettings) { Text("Открыть настройки") }
-            }
-        }
-        Text("СТАТИСТИКА", color = Muted, style = MaterialTheme.typography.labelMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatCard("0", "Новых каналов", Modifier.weight(1f))
-            StatCard("0", "В истории", Modifier.weight(1f))
-        }
-        Text("БЫСТРЫЙ СТАТУС", color = Muted, style = MaterialTheme.typography.labelMedium)
-        StatusLine("Автосортировка", "Настраивается")
-        StatusLine("Автоархив и Mute", "Ожидают подключения")
-    }
-}
-
-@Composable
-private fun StatCard(value: String, label: String, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(value, color = Paper, style = MaterialTheme.typography.headlineMedium)
-            Text(label, color = Muted, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
-private fun StatusLine(title: String, status: String) {
-    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(15.dp),
-        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = Paper)
-        Text(status, color = Muted, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-@Composable
-private fun PlaceholderPage(modifier: Modifier, title: String, description: String) {
-    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(title, color = Paper, style = MaterialTheme.typography.headlineLarge)
-        Text(description, color = Muted, style = MaterialTheme.typography.bodyLarge)
-        Text("Подключение аккаунта Telegram ещё не настроено.", color = Muted)
-    }
-}
-
-@Composable
-private fun SettingsPage(modifier: Modifier, prefs: android.content.SharedPreferences) {
-    Column(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp)) {
-        Text("Настройки мода", color = Paper, style = MaterialTheme.typography.headlineLarge)
-        Text("ПРАВИЛА ОБРАБОТКИ", color = Muted, style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(top = 22.dp, bottom = 8.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-                SettingSwitch("Автоархив", "Архивировать подходящие новые каналы", "auto_archive", prefs, Icons.Default.Archive)
-            }
-            item {
-                SettingSwitch("Автоматический Mute", "Отключать уведомления у новых каналов", "auto_mute", prefs, Icons.Default.Notifications)
-            }
-            item {
-                SettingSwitch("Автосортировка", "Распределять каналы по отдельной категории", "auto_sort", prefs, Icons.Default.Tune)
-            }
-            item {
-                SettingSwitch("История подписок", "Сохранять локальный журнал обнаруженных каналов", "history", prefs, Icons.Default.History)
-            }
-            item {
-                SettingSwitch("Белый список", "Не применять правила к отмеченным чатам", "whitelist", prefs, Icons.Default.Chat)
-            }
-            item {
-                Spacer(Modifier.height(12.dp))
-                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Важно", color = Paper, style = MaterialTheme.typography.titleMedium)
-                        Text("Сейчас переключатели сохраняются на устройстве. Они ещё не выполняют действия в Telegram: для этого потребуется подключить и протестировать TDLib. Автоматические действия будут включаться только по твоим правилам, с исключениями для важных чатов.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                Spacer(Modifier.height(20.dp))
-                Text("TG FARM MANAGER  •  0.1.0", color = Muted, style = MaterialTheme.typography.labelSmall)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingSwitch(
-    title: String,
-    subtitle: String,
-    key: String,
-    prefs: android.content.SharedPreferences,
-    icon: androidx.compose.ui.graphics.vector.ImageVector
+private fun AuthScreen(
+    authState: String,
+    error: String,
+    onConnect: (Int, String, String) -> Unit,
+    onPhone: (String) -> Unit,
+    onCode: (String) -> Unit,
+    onPassword: (String) -> Unit
 ) {
-    var checked by remember { mutableStateOf(prefs.getBoolean(key, key == "history" || key == "auto_sort")) }
-    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = Muted, modifier = Modifier.size(22.dp))
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(title, color = Paper, style = MaterialTheme.typography.titleSmall)
-                Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall)
+    var apiId by remember { mutableStateOf("") }
+    var apiHash by remember { mutableStateOf("") }
+    var databaseKey by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 30.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("TG / FARM MANAGER", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(8.dp))
+        Text("Подключение Telegram", style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(8.dp))
+        Text("Прямое соединение через TDLib. Данные авторизации обрабатываются на устройстве.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(22.dp))
+
+        when (authState) {
+            "notStarted" -> {
+                OutlinedTextField(apiId, { apiId = it }, Modifier.fillMaxWidth(), label = { Text("API ID") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(apiHash, { apiHash = it }, Modifier.fillMaxWidth(), label = { Text("API Hash") }, singleLine = true)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(databaseKey, { databaseKey = it }, Modifier.fillMaxWidth(), label = { Text("Ключ шифрования базы") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                Text("Придумай ключ и сохрани его отдельно: он понадобится при следующем запуске для открытия локальной базы.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = {
+                        val id = apiId.toIntOrNull()
+                        if (id == null || apiHash.isBlank() || databaseKey.isBlank()) return@Button
+                        onConnect(id, apiHash.trim(), databaseKey)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Подключить TDLib") }
+            }
+            "authorizationStateWaitPhoneNumber" -> {
+                Text("Введи номер телефона аккаунта Telegram.")
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), label = { Text("Номер телефона") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { onPhone(phone) }, modifier = Modifier.fillMaxWidth(), enabled = phone.isNotBlank()) { Text("Получить код") }
+            }
+            "authorizationStateWaitCode" -> {
+                Text("Введи код подтверждения из Telegram.")
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("Код") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { onCode(code) }, modifier = Modifier.fillMaxWidth(), enabled = code.isNotBlank()) { Text("Подтвердить") }
+            }
+            "authorizationStateWaitPassword" -> {
+                Text("Для аккаунта включена двухэтапная проверка.")
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Пароль 2FA") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { onPassword(password) }, modifier = Modifier.fillMaxWidth(), enabled = password.isNotBlank()) { Text("Войти") }
+            }
+            "authorizationStateReady" -> Unit
+            "authorizationStateWaitTdlibParameters", "authorizationStateWaitEncryptionKey" -> {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text("Подготавливаем защищённую базу Telegram…", modifier = Modifier.padding(top = 12.dp))
+            }
+            "authorizationStateWaitOtherDeviceConfirmation" -> Text("Подтверди вход на другом устройстве Telegram.")
+            "authorizationStateWaitRegistration" -> Text("Для этого аккаунта требуется регистрация. Она пока не поддерживается.")
+            "authorizationStateLoggingOut", "authorizationStateClosing" -> Text("Завершение подключения…")
+            else -> Text("Состояние: $authState")
+        }
+        AnimatedVisibility(error.isNotBlank()) {
+            Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 14.dp))
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("Не отправляй код входа, пароль или API Hash другим людям. Приложение не использует собственный сервер.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun OverviewScreen(modifier: Modifier, count: Int, onOpenChats: () -> Unit) {
+    Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("TG / FARM MANAGER", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text("Панель", style = MaterialTheme.typography.headlineLarge)
+        Card(shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("TELEGRAM ПОДКЛЮЧЁН", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text("Аккаунт синхронизирован", style = MaterialTheme.typography.titleLarge)
+                Text("Чаты загружаются напрямую через TDLib. Боты открываются как обычные диалоги — команды отправляются вручную.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FilledTonalButton(onClick = onOpenChats) { Text("Открыть чаты") }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatCard(count.toString(), "Чатов", Modifier.weight(1f))
+            StatCard("TDLib", "Движок", Modifier.weight(1f))
+        }
+        Text("Возможности", style = MaterialTheme.typography.titleMedium)
+        StatusRow("Архив и Mute", "Действия в Telegram")
+        StatusRow("Боты и группы", "Открытие диалогов")
+        StatusRow("История сообщений", "Загрузка и отправка")
+    }
+}
+
+@Composable
+private fun StatCard(value: String, label: String, modifier: Modifier) {
+    Card(modifier, shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.padding(18.dp)) {
+            Text(value, style = MaterialTheme.typography.headlineMedium)
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun StatusRow(title: String, subtitle: String) {
+    ListItem(headlineContent = { Text(title) }, supportingContent = { Text(subtitle) })
+}
+
+@Composable
+private fun ChatsScreen(
+    modifier: Modifier,
+    chats: List<TgChat>,
+    onOpen: (TgChat) -> Unit,
+    onArchive: (Long) -> Unit,
+    onMute: (Long) -> Unit,
+    onImportant: (Long, Boolean) -> Unit,
+    onSearchBot: (String) -> Unit
+) {
+    var botName by remember { mutableStateOf("") }
+    Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text("Чаты", style = MaterialTheme.typography.headlineLarge)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(botName, { botName = it }, Modifier.weight(1f), label = { Text("Открыть бота или публичный чат") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true)
+            IconButton(onClick = { onSearchBot(botName) }, enabled = botName.isNotBlank()) { Icon(Icons.Default.Search, "Найти") }
+        }
+        Text("${chats.size} диалогов", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(chats, key = { it.id }) { chat ->
+                var important by remember(chat.id) { mutableStateOf(false) }
+                Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().animateContentSize()) {
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).clickable { onOpen(chat) }.padding(vertical = 4.dp)) {
+                            Text(chat.title, style = MaterialTheme.typography.titleSmall)
+                            Text("${chat.kind.uppercase()}  •  ${chat.lastMessage.ifBlank { "Нет сообщений" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                        IconButton(onClick = { important = !important; onImportant(chat.id, important) }) {
+                            Icon(Icons.Default.Star, "Важный чат", tint = if (important) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { onMute(chat.id) }) { Icon(Icons.Default.Notifications, "Отключить уведомления") }
+                        IconButton(onClick = { onArchive(chat.id) }) { Icon(Icons.Default.Archive, "В архив") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConversationScreen(
+    chat: TgChat,
+    messages: List<TgMessage>,
+    onBack: () -> Unit,
+    onSend: (String) -> Unit
+) {
+    var draft by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Column { Text(chat.title); Text(chat.kind, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад") } }
+        )
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(messages, key = { it.id }) { message ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
+                    Surface(color = if (message.outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp)) {
+                        Text(message.text, Modifier.widthIn(max = 300.dp).padding(12.dp))
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), placeholder = { Text("Сообщение или команда боту") }, maxLines = 4)
+            IconButton(onClick = { onSend(draft); draft = "" }, enabled = draft.isNotBlank()) { Icon(Icons.Default.Send, "Отправить") }
+        }
+    }
+}
+
+@Composable
+private fun RulesScreen(modifier: Modifier, prefs: android.content.SharedPreferences) {
+    val transition = rememberInfiniteTransition(label = "gear")
+    val rotation by transition.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
+        label = "gearRotation"
+    )
+    Column(modifier.fillMaxSize().padding(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Правила", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+            Icon(Icons.Default.Settings, null, modifier = Modifier.size(30.dp).rotate(rotation), tint = MaterialTheme.colorScheme.primary)
+        }
+        Text("Автоматизация личных чатов", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { RuleSwitch("Архивировать каналы", "Новые каналы по мере появления", "auto_archive_channel", prefs) }
+            item { RuleSwitch("Архивировать группы", "Новые группы и супергруппы", "auto_archive_group", prefs) }
+            item { RuleSwitch("Архивировать ботов", "Новые диалоги с ботами", "auto_archive_bot", prefs) }
+            item { RuleSwitch("Mute каналов", "Отключать уведомления у новых каналов", "auto_mute_channel", prefs) }
+            item { RuleSwitch("Mute групп", "Отключать уведомления у новых групп", "auto_mute_group", prefs) }
+            item { RuleSwitch("Mute ботов", "Отключать уведомления у новых ботов", "auto_mute_bot", prefs) }
+            item {
+                Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Важные чаты", style = MaterialTheme.typography.titleMedium)
+                        Text("Помечай чат звездой в списке. Такие чаты исключаются из автоархива и автоматического Mute.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            item {
+                Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Ограничения", style = MaterialTheme.typography.titleMedium)
+                        Text("Автоматизация применяется только к новым чатам после начальной синхронизации. Нет массовых подписок, накрутки или автоматического выполнения заданий ботов.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RuleSwitch(title: String, subtitle: String, key: String, prefs: android.content.SharedPreferences) {
+    var checked by remember(key) { mutableStateOf(prefs.getBoolean(key, false)) }
+    Card(shape = RoundedCornerShape(16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = checked, onCheckedChange = {
                 checked = it
@@ -186,4 +376,11 @@ private fun SettingSwitch(
             })
         }
     }
+}
+
+private fun setImportant(context: android.content.Context, id: Long, important: Boolean) {
+    val prefs = context.getSharedPreferences("farm_settings", android.content.Context.MODE_PRIVATE)
+    val ids = prefs.getStringSet("whitelist_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
+    if (important) ids.add(id.toString()) else ids.remove(id.toString())
+    prefs.edit().putStringSet("whitelist_ids", ids).apply()
 }
