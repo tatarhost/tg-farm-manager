@@ -38,11 +38,11 @@ jobs:
           from pathlib import Path
           dockerfile = Path("tdlib-src/example/android/Dockerfile")
           source = dockerfile.read_text()
-          anchor = 'RUN git clone https://github.com/tdlib/td.git && cd td && git checkout "$COMMIT_HASH"'
-          patch = anchor + "\nRUN sed -i 's@^ABIS=.*@ABIS=arm64-v8a@' /home/td/example/android/build-tdlib.sh"
+          anchor = 'RUN td/example/android/build-tdlib.sh SDK "$ANDROID_NDK_VERSION" openssl "$ANDROID_STL" "$TDLIB_INTERFACE" && rm -rf td/example/android/build-*'
+          replacement = 'RUN td/example/android/build-tdlib.sh SDK "$ANDROID_NDK_VERSION" openssl "$ANDROID_STL" "$TDLIB_INTERFACE" 23 "arm64-v8a" && rm -rf td/example/android/build-*'
           if anchor not in source:
-              raise SystemExit("Pinned TDLib Dockerfile layout changed; refusing an unverified patch")
-          dockerfile.write_text(source.replace(anchor, patch, 1))
+              raise SystemExit("Pinned TDLib Android build command changed; refusing an unverified patch")
+          dockerfile.write_text(source.replace(anchor, replacement, 1))
           PY
           docker buildx build \
             --platform linux/amd64 \
