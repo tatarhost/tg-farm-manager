@@ -12,6 +12,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,6 +38,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import android.graphics.Bitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -69,6 +74,7 @@ private fun FarmApp(activity: MainActivity) {
     var chats by remember { mutableStateOf(emptyList<TgChat>()) }
     var messages by remember { mutableStateOf(emptyList<TgMessage>()) }
     var error by remember { mutableStateOf("") }
+    var qrLink by remember { mutableStateOf("") }
     var page by remember { mutableIntStateOf(0) }
     var selectedChat by remember { mutableStateOf<TgChat?>(null) }
 
@@ -78,7 +84,8 @@ private fun FarmApp(activity: MainActivity) {
             onAuthorization = { value -> activity.runOnUiThread { authState = value } },
             onChats = { value -> activity.runOnUiThread { chats = value } },
             onMessages = { value -> activity.runOnUiThread { messages = value } },
-            onError = { value -> activity.runOnUiThread { error = value } }
+            onError = { value -> activity.runOnUiThread { error = value } },
+            onQrLink = { value -> activity.runOnUiThread { qrLink = value } }
         )
     }
     DisposableEffect(Unit) { onDispose { gateway.close() } }
@@ -87,6 +94,8 @@ private fun FarmApp(activity: MainActivity) {
         AuthScreen(
             authState = authState,
             error = error,
+            qrLink = qrLink,
+            onQrLogin = { gateway.requestQrLogin() },
             onConnect = { id, hash, key ->
                 error = ""
                 gateway.connect(id, hash, key)
@@ -139,6 +148,8 @@ private fun FarmApp(activity: MainActivity) {
 private fun AuthScreen(
     authState: String,
     error: String,
+    qrLink: String,
+    onQrLogin: () -> Unit,
     onConnect: (Int, String, String) -> Unit,
     onPhone: (String) -> Unit,
     onCode: (String) -> Unit,
@@ -184,11 +195,12 @@ private fun AuthScreen(
                 ) { Text("Подключить TDLib") }
             }
             "authorizationStateWaitPhoneNumber" -> {
-                Text("Введи номер телефона аккаунта Telegram.")
-                Spacer(Modifier.height(10.dp))
+                Text("Выбери способ входа в Telegram.")
                 OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), label = { Text("Номер телефона") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true)
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = { onPhone(phone) }, modifier = Modifier.fillMaxWidth(), enabled = phone.isNotBlank()) { Text("Получить код") }
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = { onPhone(phone) }, modifier = Modifier.fillMaxWidth(), enabled = phone.isNotBlank()) { Text("Войти по номеру") }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = onQrLogin, modifier = Modifier.fillMaxWidth()) { Text("Войти по QR-коду") }
             }
             "authorizationStateWaitCode" -> {
                 Text("Введи код подтверждения из Telegram.")
@@ -209,7 +221,19 @@ private fun AuthScreen(
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text("Подготавливаем защищённую базу Telegram…", modifier = Modifier.padding(top = 12.dp))
             }
-            "authorizationStateWaitOtherDeviceConfirmation" -> Text("Подтверди вход на другом устройстве Telegram.")
+            "authorizationStateWaitOtherDeviceConfirmation" -> {
+                Text("Открой Telegram на другом устройстве → Настройки → Устройства → Подключить устройство.")
+                val qrBitmap = remember(qrLink) {
+                    if (qrLink.isBlank()) null else try {
+                        val matrix = QRCodeWriter().encode(qrLink, BarcodeFormat.QR_CODE, 600, 600)
+                        Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888).also { bitmap ->
+                            for (x in 0 until 600) for (y in 0 until 600) bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                        }.asImageBitmap()
+                    } catch (_: Exception) { null }
+                }
+                qrBitmap?.let { Image(bitmap = it, contentDescription = "QR-код Telegram", modifier = Modifier.fillMaxWidth().height(260.dp)) }
+                Text("Подтверди вход в официальном Telegram. Никому не пересылай QR-код.")
+            }
             "authorizationStateWaitRegistration" -> {
                 Text("Создание аккаунта Telegram")
                 Spacer(Modifier.height(10.dp))
