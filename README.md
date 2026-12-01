@@ -1,53 +1,45 @@
 # TG FARM MANAGER
 
-Android-клиент Telegram на официальной TDLib. Приложение соединяется напрямую с инфраструктурой Telegram — собственного сервера проекта нет.
+Android-first Telegram client using a GramJS-compatible TypeScript MTProto engine (Teleproto). The Android UI is Kotlin + Jetpack Compose; the MTProto engine is bundled for Android WebView and connects directly to Telegram. No project backend is required.
 
-## Уже реализовано в текущей ветке
+## Current implementation
 
-- Сборка официальной TDLib JSON/JNI для Android из закреплённого upstream-коммита.
-- Экран подключения: API ID / API Hash, номер телефона, код подтверждения и пароль двухэтапной проверки.
-- Ключ шифрования локальной базы TDLib вводится пользователем и не сохраняется приложением.
-- Загрузка списка чатов и истории сообщений.
-- Открытие диалогов с пользователями, группами, каналами и ботами; поиск публичного бота/чата по username.
-- Отправка обычных сообщений и команд боту вручную.
-- Реальные действия TDLib: архивирование чата и отключение уведомлений.
-- Белый список важных чатов; автоархив и Mute для новых каналов, групп и ботов можно включить отдельно.
-- Material You / классический Android-интерфейс с системной светлой/тёмной темой и анимацией шестерёнки в настройках.
+- Replaced the native TDLib/JNI build with a JavaScript MTProto bundle built by Vite.
+- Telegram API ID / API Hash login, phone code and 2FA password prompts.
+- Email verification prompts supported by the login flow.
+- MTProto session is encrypted with Android Keystore AES-GCM before being stored locally.
+- Dialog list, message history, opening public usernames and sending text messages.
+- Archive and mute actions are wired through MTProto API calls.
+- Plugin ZIP import and manifest/permission validation are present; plugin code is not executed yet.
 
-## Правила автоматизации
+## Build
 
-Автоматизация выключена по умолчанию. После включения правила применяются только к чатам, появившимся после начальной синхронизации. Важные чаты из белого списка исключаются из правил.
+GitHub Actions now:
+1. Installs Node.js 22.
+2. Bundles the pinned Teleproto package for the WebView.
+3. Builds the Android APK with Gradle.
+4. Uploads the tg-farm-manager-debug-apk artifact.
 
-Приложение не выполняет массовые подписки, накрутку, обход ограничений Telegram или автоматическое прохождение заданий ботов. Боты открываются как обычные чаты; пользователь сам читает их условия и отправляет команды.
+The native TDLib source checkout, Docker Buildx and C++ compilation have been removed from the APK workflow. The new build should be substantially shorter; actual duration depends on GitHub Actions queue and dependency downloads.
 
-## Плагины
+## First connection
 
-Выбран TypeScript/JavaScript и описан формат пакета, manifest.json, иконки, разрешений, примера кода и публикации через GitHub-каталог: [документация Plugin SDK](docs/PLUGIN_SDK.md).
+1. Create your own Telegram API ID and API Hash using Telegram's official API portal.
+2. Enter API ID and API Hash in the app.
+3. Enter the phone number and the verification code requested by Telegram.
+4. Enter your 2FA password or email verification if Telegram asks.
 
-**Важно:** это пока спецификация. Исполнитель JS-плагинов, онлайн-каталог и экран управления ещё не реализованы в APK. Плагины должны работать в sandbox с разрешениями и подтверждением действий.
+The login session is encrypted using a key generated in Android Keystore. Do not share API Hash, login codes, 2FA password or session data. Do not commit credentials to GitHub.
 
-## Сборка
+## Automation boundaries
 
-GitHub Actions:
-1. Загружает закреплённый исходный код TDLib из официального репозитория.
-2. Собирает Android JNI-библиотеку через официальный Android build script TDLib.
-3. Собирает debug APK через Gradle.
-4. Публикует APK как артефакт workflow.
+The app is intended for ordinary account use and personal chat organization. It does not implement mass joining, spam, reward farming, bot-task auto-completion or bypassing Telegram limits. Bot conversations remain under the user's control.
 
-Сейчас CI собирает ABI `arm64-v8a`. Для установки нужен Android ARM64. Артефакт: `tg-farm-manager-debug-apk`.
+## Technology
 
-## Первое подключение
+- Android: Kotlin, Jetpack Compose, Android WebView
+- Telegram protocol: MTProto through Teleproto (GramJS-compatible fork)
+- JS bundle: Vite
+- Session encryption: Android Keystore AES-GCM
 
-1. Создай API ID и API Hash для своего Telegram-клиента в личном кабинете Telegram API.
-2. Введи их в приложении.
-3. Придумай ключ шифрования базы и сохрани его в надёжном месте. Потеря ключа может сделать локальную базу недоступной.
-4. Введи номер телефона, код Telegram и, если включена, пароль двухэтапной проверки.
-
-API Hash, код входа, пароль и ключ базы не нужно присылать в чат или коммитить в GitHub. Не добавляй их в Issues или Actions logs.
-
-## Документация
-
-- TDLib: https://core.telegram.org/tdlib
-- TDLib Android build: https://github.com/tdlib/td/tree/master/example/android
-
-TDLib распространяется под Boost Software License 1.0. Исходный код и условия лицензии находятся в официальном репозитории TDLib.
+The original GramJS repository was archived in July 2026; its maintainers point to Teleproto as the actively maintained compatible continuation.
