@@ -74,6 +74,7 @@ class GramJsGateway(
                         val state = when (json.optString("state")) {
                             "connecting" -> "authorizationStateWaitTdlibParameters"
                             "ready" -> "authorizationStateReady"
+                            "qr" -> "authorizationStateWaitOtherDeviceConfirmation"
                             else -> "notStarted"
                         }
                         activity.runOnUiThread { onAuthorization(state) }
