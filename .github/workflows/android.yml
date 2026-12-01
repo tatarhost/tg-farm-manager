@@ -57,12 +57,12 @@ jobs:
           source = source.replace(apt_anchor, apt_replacement, 1)
           dockerfile.write_text(source.replace(build_anchor, build_replacement, 1))
           PY
+          # Runner is linux/amd64; avoid the remote GHA cache exporter,
+          # which can fail after a successful long native compilation.
           docker buildx build \
-            --platform linux/amd64 \
             --build-arg COMMIT_HASH=b29c8c09a51ca05c7e74b075be5a275c597a0e32 \
             --build-arg TDLIB_INTERFACE=JSONJava \
-            --cache-from type=gha,scope=tdlib-android \
-            --cache-to type=gha,mode=max,scope=tdlib-android \
+            --progress=plain \
             --output type=local,dest="$RUNNER_TEMP/tdlib-output" \
             tdlib-src/example/android
           mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets
