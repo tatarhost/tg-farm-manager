@@ -2,9 +2,6 @@ import { TelegramClient } from "teleproto";
 import { StringSession } from "teleproto/sessions";
 import QRCode from "qrcode";
 
-declare const __TG_API_ID__: string;
-declare const __TG_API_HASH__: string;
-
 let client = null;
 let sessionText = "";
 let pending = new Map();
