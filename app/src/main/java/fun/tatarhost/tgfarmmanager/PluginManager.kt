@@ -94,6 +94,14 @@ private fun importPluginZip(context: Context, uri: Uri): String {
         require(json.optString("name").isNotBlank()) { "Не указано название" }
         require(json.optString("entry", "index.js") == "index.js") { "Поддерживается только entry: index.js" }
         require(File(staging, "index.js").isFile) { "В ZIP нет index.js" }
+        val iconName = json.optString("icon", "icon.png")
+        require(iconName in listOf("icon.png", "icon.webp")) { "Иконка должна называться icon.png или icon.webp" }
+        require(File(staging, iconName).isFile) { "В ZIP нет файла иконки $iconName" }
+        val permissions = json.optJSONArray("permissions")
+        val allowed = setOf("chats.read", "messages.read", "chats.archive", "chats.mute", "messages.send", "ui.notify", "storage.local")
+        for (i in 0 until (permissions?.length() ?: 0)) {
+            require(permissions!!.optString(i) in allowed) { "Неизвестное разрешение: ${permissions.optString(i)}" }
+        }
         val destination = File(root, id)
         if (destination.exists()) destination.deleteRecursively()
         require(staging.renameTo(destination)) { "Не удалось сохранить пакет" }
@@ -163,11 +171,7 @@ fun PluginManagerScreen() {
                                 Text(plugin.name, style = MaterialTheme.typography.titleMedium)
                                 Text("v${plugin.version} • ${plugin.author}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Switch(checked = enabled, onCheckedChange = {
-                                prefs.edit().putBoolean("enabled_${plugin.id}", it).apply()
-                                message = "Статус сохранён. Исполнение плагинов пока не включено."
-                                plugins = installedPlugins(context)
-                            })
+                            Text("Импортирован", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
                         Text(plugin.description, style = MaterialTheme.typography.bodySmall)
                         Text("Разрешения: ${plugin.permissions.joinToString().ifBlank { "не запрошены" }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -175,7 +179,6 @@ fun PluginManagerScreen() {
                             TextButton(onClick = { selected = plugin }) { Text("Подробнее") }
                             TextButton(onClick = {
                                 plugin.folder.deleteRecursively()
-                                prefs.edit().remove("enabled_${plugin.id}").apply()
                                 plugins = installedPlugins(context)
                                 message = "Плагин удалён"
                             }) {
@@ -199,7 +202,7 @@ fun PluginManagerScreen() {
                     Text("Версия: ${plugin.version}")
                     Text("Запрошенные разрешения:")
                     plugin.permissions.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
-                    Text("Код не исполняется. Проверь index.js перед использованием.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    Text("Код пока не исполняется. Это безопасное хранилище пакета для проверки исходников; подключение sandbox и Plugin API — следующий этап.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = { TextButton(onClick = { selected = null }) { Text("Закрыть") } }
