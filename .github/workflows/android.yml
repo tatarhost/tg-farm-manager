@@ -21,7 +21,15 @@ jobs:
       - name: Checkout app
         uses: actions/checkout@v4
 
+      - name: Restore cached TDLib Android library
+        id: tdlib-cache
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/jniLibs/arm64-v8a/libtdjsonjava.so
+          key: tdlib-jsonjava-arm64-b29c8c09a51ca05c7e74b075be5a275c597a0e32
+
       - name: Checkout pinned official TDLib source
+        if: steps.tdlib-cache.outputs.cache-hit != 'true'
         uses: actions/checkout@v4
         with:
           repository: tdlib/td
@@ -29,9 +37,11 @@ jobs:
           path: tdlib-src
 
       - name: Set up Docker Buildx
+        if: steps.tdlib-cache.outputs.cache-hit != 'true'
         uses: docker/setup-buildx-action@v3
 
       - name: Build official TDLib JSON/JNI for Android
+        if: steps.tdlib-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -59,9 +69,13 @@ jobs:
           unzip -q "$RUNNER_TEMP/tdlib-output/tdlib.zip" -d "$RUNNER_TEMP/tdlib-unpacked"
           test -s "$RUNNER_TEMP/tdlib-unpacked/tdlib/libs/arm64-v8a/libtdjsonjava.so"
           cp "$RUNNER_TEMP/tdlib-unpacked/tdlib/libs/arm64-v8a/libtdjsonjava.so" app/src/main/jniLibs/arm64-v8a/
-          echo "TDLib commit: b29c8c09a51ca05c7e74b075be5a275c597a0e32" > app/src/main/assets/tdlib-build.txt
         env:
           DOCKER_BUILD_SUMMARY: false
+
+      - name: Record TDLib build metadata
+        run: |
+          mkdir -p app/src/main/assets
+          echo "TDLib commit: b29c8c09a51ca05c7e74b075be5a275c597a0e32" > app/src/main/assets/tdlib-build.txt
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
