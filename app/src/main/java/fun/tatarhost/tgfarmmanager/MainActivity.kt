@@ -93,7 +93,8 @@ private fun FarmApp(activity: MainActivity) {
             },
             onPhone = { gateway.sendPhone(it); error = "" },
             onCode = { gateway.sendCode(it); error = "" },
-            onPassword = { gateway.sendPassword(it); error = "" }
+            onPassword = { gateway.sendPassword(it); error = "" },
+            onRegister = { first, last -> gateway.sendRegistration(first, last) }
         )
     } else if (selectedChat != null) {
         ConversationScreen(
@@ -141,7 +142,8 @@ private fun AuthScreen(
     onConnect: (Int, String, String) -> Unit,
     onPhone: (String) -> Unit,
     onCode: (String) -> Unit,
-    onPassword: (String) -> Unit
+    onPassword: (String) -> Unit,
+    onRegister: (String, String) -> Unit
 ) {
     var apiId by remember { mutableStateOf("") }
     var apiHash by remember { mutableStateOf("") }
@@ -149,6 +151,8 @@ private fun AuthScreen(
     var phone by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var firstName by remember { mutableStateOf("") }
+    var lastName by remember { mutableStateOf("") }
 
     Column(
         Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 30.dp),
@@ -206,7 +210,15 @@ private fun AuthScreen(
                 Text("Подготавливаем защищённую базу Telegram…", modifier = Modifier.padding(top = 12.dp))
             }
             "authorizationStateWaitOtherDeviceConfirmation" -> Text("Подтверди вход на другом устройстве Telegram.")
-            "authorizationStateWaitRegistration" -> Text("Для этого аккаунта требуется регистрация. Она пока не поддерживается.")
+            "authorizationStateWaitRegistration" -> {
+                Text("Создание аккаунта Telegram")
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(firstName, { firstName = it }, Modifier.fillMaxWidth(), label = { Text("Имя") }, singleLine = true)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(lastName, { lastName = it }, Modifier.fillMaxWidth(), label = { Text("Фамилия (необязательно)") }, singleLine = true)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { onRegister(firstName, lastName) }, modifier = Modifier.fillMaxWidth(), enabled = firstName.isNotBlank()) { Text("Зарегистрироваться") }
+            }
             "authorizationStateLoggingOut", "authorizationStateClosing" -> Text("Завершение подключения…")
             else -> Text("Состояние: $authState")
         }
