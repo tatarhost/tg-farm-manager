@@ -12,6 +12,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,10 +38,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import android.graphics.BitmapFactory
+import android.util.Base64
 
 private val Blue = Color(0xFF315F9B)
 private val Ink = Color(0xFF18212B)
@@ -69,6 +73,7 @@ private fun FarmApp(activity: MainActivity) {
     var chats by remember { mutableStateOf(emptyList<TgChat>()) }
     var messages by remember { mutableStateOf(emptyList<TgMessage>()) }
     var error by remember { mutableStateOf("") }
+    var qrData by remember { mutableStateOf("") }
     var page by remember { mutableIntStateOf(0) }
     var selectedChat by remember { mutableStateOf<TgChat?>(null) }
 
@@ -78,7 +83,8 @@ private fun FarmApp(activity: MainActivity) {
             onAuthorization = { value -> activity.runOnUiThread { authState = value } },
             onChats = { value -> activity.runOnUiThread { chats = value } },
             onMessages = { value -> activity.runOnUiThread { messages = value } },
-            onError = { value -> activity.runOnUiThread { error = value } }
+            onError = { value -> activity.runOnUiThread { error = value } },
+            onQrCode = { value -> activity.runOnUiThread { qrData = value } }
         )
     }
     DisposableEffect(Unit) { onDispose { gateway.close() } }
@@ -87,6 +93,7 @@ private fun FarmApp(activity: MainActivity) {
         AuthScreen(
             authState = authState,
             error = error,
+            qrData = qrData,
             onConnect = {
                 error = ""
                 gateway.connect()
@@ -141,6 +148,7 @@ private fun FarmApp(activity: MainActivity) {
 private fun AuthScreen(
     authState: String,
     error: String,
+    qrData: String,
     onConnect: () -> Unit,
     onPhone: (String) -> Unit,
     onCode: (String) -> Unit,
@@ -175,6 +183,17 @@ private fun AuthScreen(
                 Button(onClick = onConnect, modifier = Modifier.fillMaxWidth()) { Text("Войти через Telegram") }
                 Spacer(Modifier.height(12.dp))
                 Text("API-ключи настроены разработчиком. Сессия хранится на устройстве в зашифрованном виде.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            "authorizationStateWaitOtherDeviceConfirmation" -> {
+                Text("Открой Telegram на другом устройстве → Настройки → Устройства → Подключить устройство.")
+                if (qrData.startsWith("data:image/")) {
+                    val bytes = remember(qrData) { Base64.decode(qrData.substringAfter("base64,"), Base64.DEFAULT) }
+                    val bitmap = remember(qrData) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+                    bitmap?.let { Image(bitmap = it, contentDescription = "QR-код входа в Telegram", modifier = Modifier.fillMaxWidth().height(260.dp)) }
+                } else {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                Text("QR-код обновляется автоматически. Никому не пересылай его.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             "authorizationStateWaitPhoneNumber" -> {
                 Text("Введи номер телефона аккаунта Telegram.")
