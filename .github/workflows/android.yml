@@ -98,6 +98,9 @@ jobs:
 
       - name: Build APK
         run: gradle --no-daemon assembleDebug
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
