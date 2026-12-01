@@ -8,12 +8,16 @@ android {
     namespace = "fun.tatarhost.tgfarmmanager"
     compileSdk = 35
 
+    val telegramApiId = providers.environmentVariable("TELEGRAM_API_ID").orElse("0").get()
+    val telegramApiHash = providers.environmentVariable("TELEGRAM_API_HASH").orElse("").get()
     defaultConfig {
         applicationId = "fun.tatarhost.tgfarmmanager"
         minSdk = 23
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("int", "TELEGRAM_API_ID", telegramApiId.toIntOrNull()?.toString() ?: "0")
+        buildConfigField("String", "TELEGRAM_API_HASH", "\"${telegramApiHash}\"")
     }
 
     buildFeatures {
