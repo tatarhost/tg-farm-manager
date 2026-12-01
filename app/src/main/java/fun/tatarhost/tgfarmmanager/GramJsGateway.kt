@@ -84,6 +84,7 @@ class GramJsGateway(
                             "password" -> "authorizationStateWaitPassword"
                             "email" -> "authorizationStateWaitEmailAddress"
                             "email_code" -> "authorizationStateWaitEmailCode"
+                            "names" -> "authorizationStateWaitRegistration"
                             else -> "notStarted"
                         }
                         activity.runOnUiThread { onAuthorization(state) }
@@ -152,7 +153,8 @@ class GramJsGateway(
     fun sendEmail(email: String) = provide("email", email.trim())
     fun sendEmailCode(code: String) = provide("email_code", code.trim())
     fun sendRegistration(firstName: String, lastName: String) {
-        onError("Регистрация нового аккаунта пока не реализована в MTProto-экране.")
+        val names = org.json.JSONArray().put(firstName.trim()).put(lastName.trim()).toString()
+        provide("names", names)
     }
 
     private fun call(method: String, args: String) {
