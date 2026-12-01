@@ -73,8 +73,8 @@ private fun FarmApp(activity: MainActivity) {
     var selectedChat by remember { mutableStateOf<TgChat?>(null) }
 
     val gateway = remember {
-        TdLibGateway(
-            context = activity,
+        GramJsGateway(
+            activity = activity,
             onAuthorization = { value -> activity.runOnUiThread { authState = value } },
             onChats = { value -> activity.runOnUiThread { chats = value } },
             onMessages = { value -> activity.runOnUiThread { messages = value } },
@@ -94,6 +94,8 @@ private fun FarmApp(activity: MainActivity) {
             onPhone = { gateway.sendPhone(it); error = "" },
             onCode = { gateway.sendCode(it); error = "" },
             onPassword = { gateway.sendPassword(it); error = "" },
+            onEmail = { gateway.sendEmail(it); error = "" },
+            onEmailCode = { gateway.sendEmailCode(it); error = "" },
             onRegister = { first, last -> gateway.sendRegistration(first, last) }
         )
     } else if (selectedChat != null) {
@@ -143,11 +145,14 @@ private fun AuthScreen(
     onPhone: (String) -> Unit,
     onCode: (String) -> Unit,
     onPassword: (String) -> Unit,
+    onEmail: (String) -> Unit,
+    onEmailCode: (String) -> Unit,
     onRegister: (String, String) -> Unit
 ) {
     var apiId by remember { mutableStateOf("") }
     var apiHash by remember { mutableStateOf("") }
-    var databaseKey by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var emailCode by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -162,7 +167,7 @@ private fun AuthScreen(
         Spacer(Modifier.height(8.dp))
         Text("Подключение Telegram", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(8.dp))
-        Text("Прямое соединение через TDLib. Данные авторизации обрабатываются на устройстве.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Прямое подключение к Telegram через MTProto. Авторизация и сессия хранятся на устройстве.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(22.dp))
 
         when (authState) {
@@ -171,17 +176,16 @@ private fun AuthScreen(
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(apiHash, { apiHash = it }, Modifier.fillMaxWidth(), label = { Text("API Hash") }, singleLine = true)
                 Spacer(Modifier.height(10.dp))
-                OutlinedTextField(databaseKey, { databaseKey = it }, Modifier.fillMaxWidth(), label = { Text("Ключ шифрования базы") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                Text("Придумай ключ и сохрани его отдельно: он понадобится при следующем запуске для открытия локальной базы.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                Text("Сессия Telegram будет зашифрована ключом Android Keystore на этом устройстве.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(16.dp))
                 Button(
                     onClick = {
                         val id = apiId.toIntOrNull()
-                        if (id == null || apiHash.isBlank() || databaseKey.isBlank()) return@Button
-                        onConnect(id, apiHash.trim(), databaseKey)
+                        if (id == null || apiHash.isBlank()) return@Button
+                        onConnect(id, apiHash.trim(), "")
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Подключить TDLib") }
+                ) { Text("Подключить Telegram") }
             }
             "authorizationStateWaitPhoneNumber" -> {
                 Text("Введи номер телефона аккаунта Telegram.")
@@ -204,10 +208,24 @@ private fun AuthScreen(
                 Spacer(Modifier.height(12.dp))
                 Button(onClick = { onPassword(password) }, modifier = Modifier.fillMaxWidth(), enabled = password.isNotBlank()) { Text("Войти") }
             }
+            "authorizationStateWaitEmailAddress" -> {
+                Text("Telegram запросил почту для подтверждения входа.")
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Почта") }, singleLine = true)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { onEmail(email) }, modifier = Modifier.fillMaxWidth(), enabled = email.isNotBlank()) { Text("Продолжить") }
+            }
+            "authorizationStateWaitEmailCode" -> {
+                Text("Введи код подтверждения из почты.")
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(emailCode, { emailCode = it }, Modifier.fillMaxWidth(), label = { Text("Код из почты") }, singleLine = true)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { onEmailCode(emailCode) }, modifier = Modifier.fillMaxWidth(), enabled = emailCode.isNotBlank()) { Text("Подтвердить") }
+            }
             "authorizationStateReady" -> Unit
             "authorizationStateWaitTdlibParameters", "authorizationStateWaitEncryptionKey" -> {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text("Подготавливаем защищённую базу Telegram…", modifier = Modifier.padding(top = 12.dp))
+                Text("Подключаемся к Telegram…", modifier = Modifier.padding(top = 12.dp))
             }
             "authorizationStateWaitOtherDeviceConfirmation" -> Text("Подтверди вход на другом устройстве Telegram.")
             "authorizationStateWaitRegistration" -> {
@@ -239,13 +257,13 @@ private fun OverviewScreen(modifier: Modifier, count: Int, onOpenChats: () -> Un
             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("TELEGRAM ПОДКЛЮЧЁН", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Text("Аккаунт синхронизирован", style = MaterialTheme.typography.titleLarge)
-                Text("Чаты загружаются напрямую через TDLib. Боты открываются как обычные диалоги — команды отправляются вручную.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Чаты загружаются напрямую через MTProto. Боты открываются как обычные диалоги — команды отправляются вручную.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FilledTonalButton(onClick = onOpenChats) { Text("Открыть чаты") }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatCard(count.toString(), "Чатов", Modifier.weight(1f))
-            StatCard("TDLib", "Движок", Modifier.weight(1f))
+            StatCard("MTProto", "Движок", Modifier.weight(1f))
         }
         Text("Возможности", style = MaterialTheme.typography.titleMedium)
         StatusRow("Архив и Mute", "Действия в Telegram")
