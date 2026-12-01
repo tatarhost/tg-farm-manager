@@ -1,5 +1,6 @@
 package `fun`.tatarhost.tgfarmmanager
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -123,7 +124,7 @@ private fun FarmApp(activity: MainActivity) {
                     onImportant = { id, important -> setImportant(context, id, important) },
                     onSearchBot = { gateway.searchAndOpen(it) }
                 )
-                else -> RulesScreen(Modifier.padding(padding), context.getSharedPreferences("farm_settings", MODE_PRIVATE))
+                else -> RulesScreen(Modifier.padding(padding), context.getSharedPreferences("farm_settings", Context.MODE_PRIVATE))
             }
         }
     }
