@@ -63,7 +63,7 @@ private fun importPluginZip(context: Context, uri: Uri): String {
             ZipInputStream(raw).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
-                    val name = entry.name.replace('\\\\', '/')
+                    val name = entry.name.replace('\\', '/')
                     require(!name.startsWith("/") && name.split('/').none { it == ".." }) { "Недопустимый путь в архиве" }
                     if (!entry.isDirectory) {
                         val out = File(staging, name).canonicalFile
@@ -160,7 +160,6 @@ fun PluginManagerScreen() {
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(plugins, key = { it.id }) { plugin ->
-                val enabled = prefs.getBoolean("enabled_${plugin.id}", false)
                 Card {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
