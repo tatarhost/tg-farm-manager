@@ -24,11 +24,12 @@ class GramJsGateway(
     private val onAuthorization: (String) -> Unit,
     private val onChats: (List<TgChat>) -> Unit,
     private val onMessages: (List<TgMessage>) -> Unit,
-    private val onError: (String) -> Unit
+    private val onError: (String) -> Unit,
+    private val onQrCode: (String) -> Unit
 ) {
     private val vault = SessionVault(activity)
     private var pageReady = false
-    private var pendingConnect: Triple<Int, String, String>? = null
+    private var pendingConnect: String? = null
     private val assetLoader = WebViewAssetLoader.Builder()
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(activity))
         .build()
@@ -66,7 +67,7 @@ class GramJsGateway(
                         pageReady = true
                         pendingConnect?.let { start ->
                             pendingConnect = null
-                            launchConnect(start.first, start.second, start.third)
+                            launchConnect(start)
                         }
                     }
                     "state" -> {
@@ -88,6 +89,10 @@ class GramJsGateway(
                             else -> "notStarted"
                         }
                         activity.runOnUiThread { onAuthorization(state) }
+                    }
+                    "qr" -> {
+                        val dataUrl = json.optString("dataUrl")
+                        activity.runOnUiThread { onQrCode(dataUrl) }
                     }
                     "session" -> vault.save(json.optString("value"))
                     "dialogs" -> {
@@ -128,17 +133,17 @@ class GramJsGateway(
         }
     }
 
-    fun connect(id: Int, hash: String, databaseKey: String = "") {
+    fun connect() {
         val saved = vault.load().orEmpty()
         if (!pageReady) {
-            pendingConnect = Triple(id, hash, saved)
+            pendingConnect = saved
             return
         }
-        launchConnect(id, hash, saved)
+        launchConnect(saved)
     }
 
-    private fun launchConnect(id: Int, hash: String, session: String) {
-        val script = "window.TelegramEngine && window.TelegramEngine.connect($id, ${JSONObject.quote(hash)}, ${JSONObject.quote(session)});"
+    private fun launchConnect(session: String) {
+        val script = "window.TelegramEngine && window.TelegramEngine.connect(${JSONObject.quote(session)});"
         webView.post { webView.evaluateJavascript(script, null) }
     }
 
