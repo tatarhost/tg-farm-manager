@@ -48,13 +48,6 @@ class GramJsGateway(
             override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest) =
                 assetLoader.shouldInterceptRequest(request.url)
 
-            override fun onPageFinished(view: WebView, url: String) {
-                pageReady = true
-                pendingConnect?.let { start ->
-                    pendingConnect = null
-                    launchConnect(start.first, start.second, start.third)
-                }
-            }
         }
     }
 
