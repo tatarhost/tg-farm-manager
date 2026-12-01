@@ -4,6 +4,7 @@ import android.app.Activity
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -28,6 +29,9 @@ class GramJsGateway(
     private val vault = SessionVault(activity)
     private var pageReady = false
     private var pendingConnect: Triple<Int, String, String>? = null
+    private val assetLoader = WebViewAssetLoader.Builder()
+        .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(activity))
+        .build()
 
     val webView: WebView = WebView(activity).apply {
         settings.javaScriptEnabled = true
@@ -41,6 +45,9 @@ class GramJsGateway(
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         addJavascriptInterface(Bridge(), "AndroidBridge")
         webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest) =
+                assetLoader.shouldInterceptRequest(request.url)
+
             override fun onPageFinished(view: WebView, url: String) {
                 pageReady = true
                 pendingConnect?.let { start ->
@@ -53,7 +60,7 @@ class GramJsGateway(
 
     init {
         (activity.window.decorView as? ViewGroup)?.addView(webView, FrameLayout.LayoutParams(1, 1))
-        webView.loadUrl("file:///android_asset/mtproto/index.html")
+        webView.loadUrl("https://appassets.androidplatform.net/assets/mtproto/index.html")
     }
 
     private inner class Bridge {
