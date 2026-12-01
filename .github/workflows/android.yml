@@ -38,11 +38,14 @@ jobs:
           from pathlib import Path
           dockerfile = Path("tdlib-src/example/android/Dockerfile")
           source = dockerfile.read_text()
-          anchor = 'RUN td/example/android/build-tdlib.sh SDK "$ANDROID_NDK_VERSION" openssl "$ANDROID_STL" "$TDLIB_INTERFACE" && rm -rf td/example/android/build-*'
-          replacement = 'RUN td/example/android/build-tdlib.sh SDK "$ANDROID_NDK_VERSION" openssl "$ANDROID_STL" "$TDLIB_INTERFACE" 23 "arm64-v8a" && rm -rf td/example/android/build-*'
-          if anchor not in source:
-              raise SystemExit("Pinned TDLib Android build command changed; refusing an unverified patch")
-          dockerfile.write_text(source.replace(anchor, replacement, 1))
+          apt_anchor = "RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -yq default-jdk g++ git gperf make perl php-cli unzip wget && rm -rf /var/lib/apt/lists/*"
+          apt_replacement = "RUN sed -i 's|http://|https://|g' /etc/apt/sources.list.d/ubuntu.sources && apt-get update -o Acquire::Retries=5 -o Acquire::https::Timeout=30 && DEBIAN_FRONTEND=noninteractive apt-get install -yq default-jdk g++ git gperf make perl php-cli unzip wget && rm -rf /var/lib/apt/lists/*"
+          build_anchor = 'RUN td/example/android/build-tdlib.sh SDK "$ANDROID_NDK_VERSION" openssl "$ANDROID_STL" "$TDLIB_INTERFACE" && rm -rf td/example/android/build-*'
+          build_replacement = 'RUN td/example/android/build-tdlib.sh SDK "$ANDROID_NDK_VERSION" openssl "$ANDROID_STL" "$TDLIB_INTERFACE" 23 "arm64-v8a" && rm -rf td/example/android/build-*'
+          if apt_anchor not in source or build_anchor not in source:
+              raise SystemExit("Pinned TDLib Android Dockerfile changed; refusing an unverified patch")
+          source = source.replace(apt_anchor, apt_replacement, 1)
+          dockerfile.write_text(source.replace(build_anchor, build_replacement, 1))
           PY
           docker buildx build \
             --platform linux/amd64 \
