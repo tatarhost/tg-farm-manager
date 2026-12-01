@@ -199,6 +199,11 @@ class TdLibGateway(
         .put("phone_number", phone.trim()).put("settings", JSONObject.NULL))
     fun sendCode(code: String) = send(JSONObject().put("@type", "checkAuthenticationCode").put("code", code.trim()))
     fun sendPassword(password: String) = send(JSONObject().put("@type", "checkAuthenticationPassword").put("password", password))
+    fun sendRegistration(firstName: String, lastName: String) {
+        send(JSONObject().put("@type", "registerUser")
+            .put("first_name", firstName.trim())
+            .put("last_name", lastName.trim()))
+    }
 
     fun loadChats() {
         send(JSONObject().put("@type", "loadChats")
