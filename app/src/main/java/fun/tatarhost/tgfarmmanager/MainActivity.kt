@@ -87,9 +87,9 @@ private fun FarmApp(activity: MainActivity) {
         AuthScreen(
             authState = authState,
             error = error,
-            onConnect = { id, hash, key ->
+            onConnect = {
                 error = ""
-                gateway.connect(id, hash, key)
+                gateway.connect()
             },
             onPhone = { gateway.sendPhone(it); error = "" },
             onCode = { gateway.sendCode(it); error = "" },
@@ -141,7 +141,7 @@ private fun FarmApp(activity: MainActivity) {
 private fun AuthScreen(
     authState: String,
     error: String,
-    onConnect: (Int, String, String) -> Unit,
+    onConnect: () -> Unit,
     onPhone: (String) -> Unit,
     onCode: (String) -> Unit,
     onPassword: (String) -> Unit,
@@ -149,8 +149,6 @@ private fun AuthScreen(
     onEmailCode: (String) -> Unit,
     onRegister: (String, String) -> Unit
 ) {
-    var apiId by remember { mutableStateOf("") }
-    var apiHash by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var emailCode by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -172,20 +170,11 @@ private fun AuthScreen(
 
         when (authState) {
             "notStarted" -> {
-                OutlinedTextField(apiId, { apiId = it }, Modifier.fillMaxWidth(), label = { Text("API ID") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(apiHash, { apiHash = it }, Modifier.fillMaxWidth(), label = { Text("API Hash") }, singleLine = true)
-                Spacer(Modifier.height(10.dp))
-                Text("Сессия Telegram будет зашифрована ключом Android Keystore на этом устройстве.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
-                Spacer(Modifier.height(16.dp))
-                Button(
-                    onClick = {
-                        val id = apiId.toIntOrNull()
-                        if (id == null || apiHash.isBlank()) return@Button
-                        onConnect(id, apiHash.trim(), "")
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Подключить Telegram") }
+                Text("Войди в свой аккаунт, используя QR-код Telegram.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = onConnect, modifier = Modifier.fillMaxWidth()) { Text("Войти через Telegram") }
+                Spacer(Modifier.height(12.dp))
+                Text("API-ключи настроены разработчиком. Сессия хранится на устройстве в зашифрованном виде.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             "authorizationStateWaitPhoneNumber" -> {
                 Text("Введи номер телефона аккаунта Telegram.")
