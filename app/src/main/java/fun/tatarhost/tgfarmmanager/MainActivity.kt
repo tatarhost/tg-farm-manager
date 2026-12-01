@@ -12,7 +12,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,13 +37,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import android.graphics.BitmapFactory
-import android.util.Base64
 
 private val Blue = Color(0xFF315F9B)
 private val Ink = Color(0xFF18212B)
@@ -73,18 +69,16 @@ private fun FarmApp(activity: MainActivity) {
     var chats by remember { mutableStateOf(emptyList<TgChat>()) }
     var messages by remember { mutableStateOf(emptyList<TgMessage>()) }
     var error by remember { mutableStateOf("") }
-    var qrData by remember { mutableStateOf("") }
     var page by remember { mutableIntStateOf(0) }
     var selectedChat by remember { mutableStateOf<TgChat?>(null) }
 
     val gateway = remember {
-        GramJsGateway(
-            activity = activity,
+        TdLibGateway(
+            context = activity,
             onAuthorization = { value -> activity.runOnUiThread { authState = value } },
             onChats = { value -> activity.runOnUiThread { chats = value } },
             onMessages = { value -> activity.runOnUiThread { messages = value } },
-            onError = { value -> activity.runOnUiThread { error = value } },
-            onQrCode = { value -> activity.runOnUiThread { qrData = value } }
+            onError = { value -> activity.runOnUiThread { error = value } }
         )
     }
     DisposableEffect(Unit) { onDispose { gateway.close() } }
@@ -93,16 +87,13 @@ private fun FarmApp(activity: MainActivity) {
         AuthScreen(
             authState = authState,
             error = error,
-            qrData = qrData,
-            onConnect = {
+            onConnect = { id, hash, key ->
                 error = ""
-                gateway.connect()
+                gateway.connect(id, hash, key)
             },
             onPhone = { gateway.sendPhone(it); error = "" },
             onCode = { gateway.sendCode(it); error = "" },
             onPassword = { gateway.sendPassword(it); error = "" },
-            onEmail = { gateway.sendEmail(it); error = "" },
-            onEmailCode = { gateway.sendEmailCode(it); error = "" },
             onRegister = { first, last -> gateway.sendRegistration(first, last) }
         )
     } else if (selectedChat != null) {
@@ -148,17 +139,15 @@ private fun FarmApp(activity: MainActivity) {
 private fun AuthScreen(
     authState: String,
     error: String,
-    qrData: String,
-    onConnect: () -> Unit,
+    onConnect: (Int, String, String) -> Unit,
     onPhone: (String) -> Unit,
     onCode: (String) -> Unit,
     onPassword: (String) -> Unit,
-    onEmail: (String) -> Unit,
-    onEmailCode: (String) -> Unit,
     onRegister: (String, String) -> Unit
 ) {
-    var email by remember { mutableStateOf("") }
-    var emailCode by remember { mutableStateOf("") }
+    var apiId by remember { mutableStateOf("") }
+    var apiHash by remember { mutableStateOf("") }
+    var databaseKey by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -173,27 +162,26 @@ private fun AuthScreen(
         Spacer(Modifier.height(8.dp))
         Text("Подключение Telegram", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(8.dp))
-        Text("Прямое подключение к Telegram через MTProto. Авторизация и сессия хранятся на устройстве.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Прямое соединение через TDLib. Данные авторизации обрабатываются на устройстве.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(22.dp))
 
         when (authState) {
             "notStarted" -> {
-                Text("Войди в свой аккаунт, используя QR-код Telegram.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = onConnect, modifier = Modifier.fillMaxWidth()) { Text("Войти через Telegram") }
-                Spacer(Modifier.height(12.dp))
-                Text("API-ключи настроены разработчиком. Сессия хранится на устройстве в зашифрованном виде.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            "authorizationStateWaitOtherDeviceConfirmation" -> {
-                Text("Открой Telegram на другом устройстве → Настройки → Устройства → Подключить устройство.")
-                if (qrData.startsWith("data:image/")) {
-                    val bytes = remember(qrData) { Base64.decode(qrData.substringAfter("base64,"), Base64.DEFAULT) }
-                    val bitmap = remember(qrData) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
-                    bitmap?.let { Image(bitmap = it, contentDescription = "QR-код входа в Telegram", modifier = Modifier.fillMaxWidth().height(260.dp)) }
-                } else {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-                Text("QR-код обновляется автоматически. Никому не пересылай его.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(apiId, { apiId = it }, Modifier.fillMaxWidth(), label = { Text("API ID") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(apiHash, { apiHash = it }, Modifier.fillMaxWidth(), label = { Text("API Hash") }, singleLine = true)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(databaseKey, { databaseKey = it }, Modifier.fillMaxWidth(), label = { Text("Ключ шифрования базы") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                Text("Придумай ключ и сохрани его отдельно: он понадобится при следующем запуске для открытия локальной базы.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = {
+                        val id = apiId.toIntOrNull()
+                        if (id == null || apiHash.isBlank() || databaseKey.isBlank()) return@Button
+                        onConnect(id, apiHash.trim(), databaseKey)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Подключить TDLib") }
             }
             "authorizationStateWaitPhoneNumber" -> {
                 Text("Введи номер телефона аккаунта Telegram.")
@@ -216,24 +204,10 @@ private fun AuthScreen(
                 Spacer(Modifier.height(12.dp))
                 Button(onClick = { onPassword(password) }, modifier = Modifier.fillMaxWidth(), enabled = password.isNotBlank()) { Text("Войти") }
             }
-            "authorizationStateWaitEmailAddress" -> {
-                Text("Telegram запросил почту для подтверждения входа.")
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Почта") }, singleLine = true)
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = { onEmail(email) }, modifier = Modifier.fillMaxWidth(), enabled = email.isNotBlank()) { Text("Продолжить") }
-            }
-            "authorizationStateWaitEmailCode" -> {
-                Text("Введи код подтверждения из почты.")
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(emailCode, { emailCode = it }, Modifier.fillMaxWidth(), label = { Text("Код из почты") }, singleLine = true)
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = { onEmailCode(emailCode) }, modifier = Modifier.fillMaxWidth(), enabled = emailCode.isNotBlank()) { Text("Подтвердить") }
-            }
             "authorizationStateReady" -> Unit
             "authorizationStateWaitTdlibParameters", "authorizationStateWaitEncryptionKey" -> {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text("Подключаемся к Telegram…", modifier = Modifier.padding(top = 12.dp))
+                Text("Подготавливаем защищённую базу Telegram…", modifier = Modifier.padding(top = 12.dp))
             }
             "authorizationStateWaitOtherDeviceConfirmation" -> Text("Подтверди вход на другом устройстве Telegram.")
             "authorizationStateWaitRegistration" -> {
@@ -265,13 +239,13 @@ private fun OverviewScreen(modifier: Modifier, count: Int, onOpenChats: () -> Un
             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("TELEGRAM ПОДКЛЮЧЁН", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Text("Аккаунт синхронизирован", style = MaterialTheme.typography.titleLarge)
-                Text("Чаты загружаются напрямую через MTProto. Боты открываются как обычные диалоги — команды отправляются вручную.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Чаты загружаются напрямую через TDLib. Боты открываются как обычные диалоги — команды отправляются вручную.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FilledTonalButton(onClick = onOpenChats) { Text("Открыть чаты") }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatCard(count.toString(), "Чатов", Modifier.weight(1f))
-            StatCard("MTProto", "Движок", Modifier.weight(1f))
+            StatCard("TDLib", "Движок", Modifier.weight(1f))
         }
         Text("Возможности", style = MaterialTheme.typography.titleMedium)
         StatusRow("Архив и Mute", "Действия в Telegram")
