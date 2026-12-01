@@ -96,9 +96,9 @@ private fun FarmApp(activity: MainActivity) {
             error = error,
             qrLink = qrLink,
             onQrLogin = { gateway.requestQrLogin() },
-            onConnect = { id, hash, key ->
+            onConnect = {
                 error = ""
-                gateway.connect(id, hash, key)
+                gateway.connect()
             },
             onPhone = { gateway.sendPhone(it); error = "" },
             onCode = { gateway.sendCode(it); error = "" },
@@ -150,15 +150,12 @@ private fun AuthScreen(
     error: String,
     qrLink: String,
     onQrLogin: () -> Unit,
-    onConnect: (Int, String, String) -> Unit,
+    onConnect: () -> Unit,
     onPhone: (String) -> Unit,
     onCode: (String) -> Unit,
     onPassword: (String) -> Unit,
     onRegister: (String, String) -> Unit
 ) {
-    var apiId by remember { mutableStateOf("") }
-    var apiHash by remember { mutableStateOf("") }
-    var databaseKey by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -178,21 +175,9 @@ private fun AuthScreen(
 
         when (authState) {
             "notStarted" -> {
-                OutlinedTextField(apiId, { apiId = it }, Modifier.fillMaxWidth(), label = { Text("API ID") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(apiHash, { apiHash = it }, Modifier.fillMaxWidth(), label = { Text("API Hash") }, singleLine = true)
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(databaseKey, { databaseKey = it }, Modifier.fillMaxWidth(), label = { Text("Ключ шифрования базы") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                Text("Придумай ключ и сохрани его отдельно: он понадобится при следующем запуске для открытия локальной базы.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                Text("API Telegram настроены разработчиком. Ничего вводить не нужно.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(16.dp))
-                Button(
-                    onClick = {
-                        val id = apiId.toIntOrNull()
-                        if (id == null || apiHash.isBlank() || databaseKey.isBlank()) return@Button
-                        onConnect(id, apiHash.trim(), databaseKey)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Подключить TDLib") }
+                Button(onClick = onConnect, modifier = Modifier.fillMaxWidth()) { Text("Продолжить") }
             }
             "authorizationStateWaitPhoneNumber" -> {
                 Text("Выбери способ входа в Telegram.")
