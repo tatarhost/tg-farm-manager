@@ -25,7 +25,7 @@ class GramJsGateway(
     private val onChats: (List<TgChat>) -> Unit,
     private val onMessages: (List<TgMessage>) -> Unit,
     private val onError: (String) -> Unit,
-    private val onQrCode: (String) -> Unit
+    private val onQrCode: (String) -> Unit = {}
 ) {
     private val vault = SessionVault(activity)
     private var pageReady = false
@@ -132,6 +132,8 @@ class GramJsGateway(
             }
         }
     }
+
+    fun connect(id: Int, hash: String, databaseKey: String = "") = connect()
 
     fun connect() {
         val saved = vault.load().orEmpty()
