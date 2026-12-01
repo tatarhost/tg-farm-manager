@@ -34,13 +34,8 @@ class TdLibGateway(
     private var currentChatId = 0L
     private var pendingSearchOpen = false
     private var initialSyncComplete = false
-    private var apiId = 0
-    private var apiHash = ""
-
-    fun connect(id: Int, hash: String, databaseKey: String) {
+    fun connect() {
         if (running.get()) return
-        apiId = id
-        apiHash = hash
         try {
             clientId = JsonClient.createClientId()
             running.set(true)
@@ -48,7 +43,7 @@ class TdLibGateway(
                 while (running.get()) {
                     try {
                         val response = JsonClient.receive(1.0) ?: continue
-                        handle(JSONObject(response), databaseKey)
+                        handle(JSONObject(response))
                     } catch (e: Exception) {
                         if (running.get()) onError(e.message ?: "Ошибка TDLib")
                     }
@@ -64,7 +59,7 @@ class TdLibGateway(
         }
     }
 
-    private fun handle(update: JSONObject, databaseKey: String) {
+    private fun handle(update: JSONObject) {
         when (update.optString("@type")) {
             "updateAuthorizationState" -> {
                 val state = update.optJSONObject("authorization_state")?.optString("@type") ?: "unknown"
@@ -85,8 +80,8 @@ class TdLibGateway(
                                 .put("use_chat_info_database", true)
                                 .put("use_message_database", true)
                                 .put("use_secret_chats", false)
-                                .put("api_id", apiId)
-                                .put("api_hash", apiHash)
+                                .put("api_id", BuildConfig.TELEGRAM_API_ID)
+                                .put("api_hash", BuildConfig.TELEGRAM_API_HASH)
                                 .put("system_language_code", "ru")
                                 .put("device_model", android.os.Build.MODEL ?: "Android")
                                 .put("system_version", android.os.Build.VERSION.RELEASE ?: "Android")
@@ -95,7 +90,7 @@ class TdLibGateway(
                                 .put("ignore_file_names", false)))
                     }
                     "authorizationStateWaitEncryptionKey" ->
-                        send(JSONObject().put("@type", "checkDatabaseEncryptionKey").put("encryption_key", databaseKey))
+                        send(JSONObject().put("@type", "checkDatabaseEncryptionKey").put("encryption_key", DatabaseKeyStore.get(context)))
                     "authorizationStateReady" -> loadChats()
                 }
             }
