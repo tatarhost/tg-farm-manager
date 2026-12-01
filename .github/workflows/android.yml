@@ -48,6 +48,7 @@ jobs:
           from pathlib import Path
           dockerfile = Path("tdlib-src/example/android/Dockerfile")
           source = dockerfile.read_text()
+          source = source.replace("FROM --platform=linux/amd64 ubuntu:24.04 AS build", "FROM ubuntu:24.04 AS build", 1)
           apt_anchor = "RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -yq default-jdk g++ git gperf make perl php-cli unzip wget && rm -rf /var/lib/apt/lists/*"
           apt_replacement = "RUN apt-get update -o Acquire::Retries=10 -o Acquire::http::Timeout=60 && DEBIAN_FRONTEND=noninteractive apt-get install -yq ca-certificates openssl && update-ca-certificates && sed -i 's|http://|https://|g' /etc/apt/sources.list.d/ubuntu.sources && apt-get update -o Acquire::Retries=10 -o Acquire::https::Timeout=60 && DEBIAN_FRONTEND=noninteractive apt-get install -yq default-jdk g++ git gperf make perl php-cli unzip wget && rm -rf /var/lib/apt/lists/*"
           build_anchor = 'RUN td/example/android/build-tdlib.sh SDK "$ANDROID_NDK_VERSION" openssl "$ANDROID_STL" "$TDLIB_INTERFACE" && rm -rf td/example/android/build-*'
@@ -66,7 +67,10 @@ jobs:
             --output type=local,dest="$RUNNER_TEMP/tdlib-output" \
             tdlib-src/example/android
           mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets
-          unzip -q "$RUNNER_TEMP/tdlib-output/tdlib.zip" -d "$RUNNER_TEMP/tdlib-unpacked"
+          echo "TDLib export contents:"
+          find "$RUNNER_TEMP/tdlib-output" -maxdepth 3 -type f -printf '%P %s bytes\\n'
+          test -s "$RUNNER_TEMP/tdlib-output/tdlib/tdlib.zip"
+          unzip -q "$RUNNER_TEMP/tdlib-output/tdlib/tdlib.zip" -d "$RUNNER_TEMP/tdlib-unpacked"
           test -s "$RUNNER_TEMP/tdlib-unpacked/tdlib/libs/arm64-v8a/libtdjsonjava.so"
           test -s "$RUNNER_TEMP/tdlib-unpacked/tdlib/libs/arm64-v8a/libtdjson.so"
           cp "$RUNNER_TEMP/tdlib-unpacked/tdlib/libs/arm64-v8a/"*.so app/src/main/jniLibs/arm64-v8a/
