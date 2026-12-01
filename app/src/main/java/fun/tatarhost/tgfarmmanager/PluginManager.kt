@@ -66,8 +66,6 @@ private fun importPluginZip(context: Context, uri: Uri): String {
                     val name = entry.name.replace('\\\\', '/')
                     require(!name.startsWith("/") && name.split('/').none { it == ".." }) { "Недопустимый путь в архиве" }
                     if (!entry.isDirectory) {
-                        total += entry.size.coerceAtLeast(0)
-                        require(total <= 2L * 1024 * 1024) { "Пакет больше 2 МБ" }
                         val out = File(staging, name).canonicalFile
                         require(out.path.startsWith(staging.canonicalPath + File.separator)) { "Недопустимый путь" }
                         out.parentFile?.mkdirs()
@@ -118,7 +116,6 @@ fun PluginManagerScreen() {
     var plugins by remember { mutableStateOf(installedPlugins(context)) }
     var message by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<LocalPlugin?>(null) }
-    val prefs = remember { context.getSharedPreferences("plugin_settings", Context.MODE_PRIVATE) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             message = runCatching { importPluginZip(context, uri) }
