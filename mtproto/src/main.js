@@ -1,4 +1,4 @@
-import { TelegramClient, Api } from "teleproto";
+import { TelegramClient } from "teleproto";
 import { StringSession } from "teleproto/sessions";
 
 let client = null;
@@ -89,6 +89,11 @@ async function startClient(apiId, apiHash, savedSession) {
       password: () => promptValue("password", "Пароль двухэтапной проверки"),
       emailAddress: () => promptValue("email", "Почта для входа"),
       emailVerification: () => promptValue("email_code", "Код из почты"),
+      firstAndLastNames: async () => {
+        const raw = await promptValue("names", "Имя и фамилия");
+        const values = JSON.parse(raw);
+        return [String(values[0] || ""), String(values[1] || "")];
+      },
       onError: error => emit("error", { message: cleanError(error) })
     });
 
@@ -141,22 +146,17 @@ window.TelegramEngine = {
   },
   async archiveChat(id) {
     try {
-      const peer = await client.getInputEntity(Number(id));
-      await client.invoke(new Api.messages.EditPeerFolders({
-        folderPeers: [new Api.InputFolderPeer({ peer, folderId: 1 })]
-      }));
+      const peer = peers.get(String(id)) || await client.getInputEntity(Number(id));
+      await client.editPeerFolders(peer, 1);
       await publishDialogs();
     } catch (error) { emit("error", { message: cleanError(error) }); }
   },
   async muteChat(id, mute) {
     try {
-      const peer = await client.getInputEntity(Number(id));
-      await client.invoke(new Api.account.UpdateNotifySettings({
-        peer: new Api.InputNotifyPeer({ peer }),
-        settings: new Api.InputPeerNotifySettings({
-          muteUntil: mute ? Math.floor(Date.now() / 1000) + 31536000 : 0
-        })
-      }));
+      const peer = peers.get(String(id)) || await client.getInputEntity(Number(id));
+      await client.updateNotifySettings(peer, {
+        muteUntil: mute ? Math.floor(Date.now() / 1000) + 31536000 : 0
+      });
       emit("notice", { message: mute ? "Уведомления отключены" : "Уведомления включены" });
     } catch (error) { emit("error", { message: cleanError(error) }); }
   },
