@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Send
@@ -111,6 +112,8 @@ private fun FarmApp(activity: MainActivity) {
                         icon = { Icon(Icons.Default.Archive, null) }, label = { Text("Чаты") })
                     NavigationBarItem(selected = page == 2, onClick = { page = 2 },
                         icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Правила") })
+                    NavigationBarItem(selected = page == 3, onClick = { page = 3 },
+                        icon = { Icon(Icons.Default.Extension, null) }, label = { Text("Плагины") })
                 }
             }
         ) { padding ->
@@ -124,7 +127,8 @@ private fun FarmApp(activity: MainActivity) {
                     onImportant = { id, important -> setImportant(context, id, important) },
                     onSearchBot = { gateway.searchAndOpen(it) }
                 )
-                else -> RulesScreen(Modifier.padding(padding), context.getSharedPreferences("farm_settings", Context.MODE_PRIVATE))
+                2 -> RulesScreen(Modifier.padding(padding), context.getSharedPreferences("farm_settings", Context.MODE_PRIVATE))
+                else -> PluginManagerScreen()
             }
         }
     }
