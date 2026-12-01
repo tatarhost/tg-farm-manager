@@ -1,5 +1,9 @@
 import { TelegramClient } from "teleproto";
 import { StringSession } from "teleproto/sessions";
+import QRCode from "qrcode";
+
+declare const __TG_API_ID__: string;
+declare const __TG_API_HASH__: string;
 
 let client = null;
 let sessionText = "";
@@ -74,28 +78,45 @@ async function publishMessages(id) {
   });
 }
 
-async function startClient(apiId, apiHash, savedSession) {
+async function startClient(savedSession) {
   try {
     emit("state", { state: "connecting" });
     sessionText = savedSession || "";
-    client = new TelegramClient(new StringSession(sessionText), Number(apiId), String(apiHash), {
+    const apiId = Number(__TG_API_ID__);
+    const apiHash = String(__TG_API_HASH__ || "");
+    if (!Number.isInteger(apiId) || apiId <= 0 || !apiHash) throw new Error("API-ключи не заданы в Secrets GitHub Actions.");
+    client = new TelegramClient(new StringSession(sessionText), apiId, apiHash, {
       connectionRetries: 5,
       autoReconnect: true
     });
 
-    await client.start({
-      phoneNumber: () => promptValue("phone", "Номер телефона"),
-      phoneCode: () => promptValue("code", "Код подтверждения"),
-      password: () => promptValue("password", "Пароль двухэтапной проверки"),
-      emailAddress: () => promptValue("email", "Почта для входа"),
-      emailVerification: () => promptValue("email_code", "Код из почты"),
-      firstAndLastNames: async () => {
-        const raw = await promptValue("names", "Имя и фамилия");
-        const values = JSON.parse(raw);
-        return [String(values[0] || ""), String(values[1] || "")];
-      },
-      onError: error => emit("error", { message: cleanError(error) })
-    });
+    if (sessionText) {
+      await client.start({
+        phoneNumber: () => promptValue("phone", "Номер телефона"),
+        phoneCode: () => promptValue("code", "Код подтверждения"),
+        password: () => promptValue("password", "Пароль двухэтапной проверки"),
+        emailAddress: () => promptValue("email", "Почта для входа"),
+        emailVerification: () => promptValue("email_code", "Код из почты"),
+        firstAndLastNames: async () => {
+          const raw = await promptValue("names", "Имя и фамилия");
+          const values = JSON.parse(raw);
+          return [String(values[0] || ""), String(values[1] || "")];
+        },
+        onError: error => emit("error", { message: cleanError(error) })
+      });
+    } else {
+      await client.connect();
+      await client.signInUserWithQrCode({ apiId, apiHash }, {
+        qrCode: async ({ token, expires }) => {
+          const loginUrl = `tg://login?token=${token.toString("base64url")}`;
+          const dataUrl = await QRCode.toDataURL(loginUrl, { width: 280, margin: 2, errorCorrectionLevel: "M" });
+          emit("qr", { dataUrl, expires });
+          emit("state", { state: "qr" });
+        },
+        password: () => promptValue("password", "Пароль двухэтапной проверки"),
+        onError: error => emit("error", { message: cleanError(error) })
+      });
+    }
 
     sessionText = client.session.save();
     emit("session", { value: sessionText });
@@ -109,9 +130,9 @@ async function startClient(apiId, apiHash, savedSession) {
 }
 
 window.TelegramEngine = {
-  connect(apiId, apiHash, savedSession) {
+  connect(savedSession) {
     if (client) return;
-    startClient(apiId, apiHash, savedSession || "");
+    startClient(savedSession || "");
   },
   provide(kind, value) {
     const request = pending.get(kind);
