@@ -22,7 +22,8 @@ class TdLibGateway(
     private val onAuthorization: (String) -> Unit,
     private val onChats: (List<TgChat>) -> Unit,
     private val onMessages: (List<TgMessage>) -> Unit,
-    private val onError: (String) -> Unit
+    private val onError: (String) -> Unit,
+    private val onQrLink: (String) -> Unit = {}
 ) {
     private var clientId = -1
     private val running = AtomicBoolean(false)
@@ -68,6 +69,10 @@ class TdLibGateway(
             "updateAuthorizationState" -> {
                 val state = update.optJSONObject("authorization_state")?.optString("@type") ?: "unknown"
                 onAuthorization(state)
+                if (state == "authorizationStateWaitOtherDeviceConfirmation") {
+                    val link = update.optJSONObject("authorization_state")?.optString("link").orEmpty()
+                    if (link.isNotBlank()) onQrLink(link)
+                }
                 when (state) {
                     "authorizationStateWaitTdlibParameters" -> {
                         val files = File(context.filesDir, "tdlib-files").apply { mkdirs() }
@@ -194,6 +199,8 @@ class TdLibGateway(
     }
 
     private fun publishMessages() = onMessages(messages.toList())
+
+    fun requestQrLogin() = send(JSONObject().put("@type", "requestQrCodeAuthentication").put("other_user_ids", org.json.JSONArray()))
 
     fun sendPhone(phone: String) = send(JSONObject().put("@type", "setAuthenticationPhoneNumber")
         .put("phone_number", phone.trim()).put("settings", JSONObject.NULL))
